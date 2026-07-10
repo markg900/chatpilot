@@ -39,6 +39,7 @@ db.run(`CREATE TABLE IF NOT EXISTS users (
   opening_hours TEXT DEFAULT '{}', booking_rules TEXT DEFAULT '{}',
   lead_form_fields TEXT DEFAULT '["name","email","phone","service_needed"]',
   email_config TEXT DEFAULT '{}',
+  branding TEXT DEFAULT '{}',
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 )`);
 
@@ -50,6 +51,7 @@ try { db.run(`ALTER TABLE users ADD COLUMN opening_hours TEXT DEFAULT '{}'`); } 
 try { db.run(`ALTER TABLE users ADD COLUMN booking_rules TEXT DEFAULT '{}'`); } catch {}
 try { db.run(`ALTER TABLE users ADD COLUMN lead_form_fields TEXT DEFAULT '["name","email","phone","service_needed"]'`); } catch {}
 try { db.run(`ALTER TABLE users ADD COLUMN email_config TEXT DEFAULT '{}'`); } catch {}
+try { db.run(`ALTER TABLE users ADD COLUMN branding TEXT DEFAULT '{}'`); } catch {}
 db.run(`CREATE TABLE IF NOT EXISTS faq_items (
   id TEXT PRIMARY KEY, user_id TEXT NOT NULL, question TEXT NOT NULL, answer TEXT NOT NULL,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY (user_id) REFERENCES users(id)
@@ -223,9 +225,9 @@ export async function handleAPI(request: Request): Promise<Response | null> {
     if (path === "/api/business/settings" && method === "GET") {
       const user = await getAuthUser(request);
       if (!user) return json({ error: "Unauthorized" }, 401);
-      const data = get("SELECT id, email, business_name, welcome_message, industry, website_url, services, opening_hours, booking_rules, lead_form_fields, email_config FROM users WHERE id = ?", [user.userId]) as any;
+      const data = get("SELECT id, email, business_name, welcome_message, industry, website_url, services, opening_hours, booking_rules, lead_form_fields, email_config, branding FROM users WHERE id = ?", [user.userId]) as any;
       if (data) {
-        for (const field of ['services', 'opening_hours', 'booking_rules', 'lead_form_fields', 'email_config']) {
+        for (const field of ['services', 'opening_hours', 'booking_rules', 'lead_form_fields', 'email_config', 'branding']) {
           if (typeof data[field] === 'string') try { data[field] = JSON.parse(data[field]); } catch {}
         }
       }
@@ -245,7 +247,8 @@ export async function handleAPI(request: Request): Promise<Response | null> {
           opening_hours = COALESCE(?, opening_hours),
           booking_rules = COALESCE(?, booking_rules),
           lead_form_fields = COALESCE(?, lead_form_fields),
-          email_config = COALESCE(?, email_config)
+          email_config = COALESCE(?, email_config),
+          branding = COALESCE(?, branding)
         WHERE id = ?`,
         [
           body.businessName || null,
@@ -257,6 +260,7 @@ export async function handleAPI(request: Request): Promise<Response | null> {
           body.bookingRules ? JSON.stringify(body.bookingRules) : null,
           body.leadFormFields ? JSON.stringify(body.leadFormFields) : null,
           body.emailConfig ? JSON.stringify(body.emailConfig) : null,
+          body.branding ? JSON.stringify(body.branding) : null,
           user.userId
         ]
       );
@@ -373,23 +377,26 @@ export async function handleAPI(request: Request): Promise<Response | null> {
     if (path === "/api/widget/settings" && method === "GET") {
       const businessId = url.searchParams.get("businessId");
       if (!businessId) return json({ error: "businessId required" }, 400);
-      const data = get("SELECT business_name, welcome_message, lead_form_fields, services, opening_hours FROM users WHERE id = ?", [businessId]) as any;
+      const data = get("SELECT business_name, welcome_message, lead_form_fields, services, opening_hours, branding FROM users WHERE id = ?", [businessId]) as any;
       if (!data) return json({ error: "Business not found" }, 404);
       
       let services = [];
       let openingHours = {};
       let leadFormFields = ["name", "email", "phone", "service_needed"];
+      let branding = {};
       
       try { if (data.services) services = JSON.parse(typeof data.services === 'string' ? data.services : '[]'); } catch {}
       try { if (data.opening_hours) openingHours = JSON.parse(typeof data.opening_hours === 'string' ? data.opening_hours : '{}'); } catch {}
       try { if (data.lead_form_fields) leadFormFields = JSON.parse(typeof data.lead_form_fields === 'string' ? data.lead_form_fields : '["name","email","phone","service_needed"]'); } catch {}
+      try { if (data.branding) branding = JSON.parse(typeof data.branding === 'string' ? data.branding : '{}'); } catch {}
       
       return json({
         businessName: data.business_name,
         welcomeMessage: data.welcome_message,
         leadFormFields,
         services,
-        openingHours
+        openingHours,
+        branding
       });
     }
 
